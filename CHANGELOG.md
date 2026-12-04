@@ -10,6 +10,8 @@ that needs people to do something (e.g. new settings in .env).
 
 ## Unreleased
 
+## 1.3.4 — 2026-12-04
+
 - **Report and server times on the Rules tab:** set when the morning and evening reports run and when the dashboard's control server starts and stops (New York time). Saving updates the scheduled jobs, so the new times apply from each one's next run; a new server stop time applies from its next start.
 
 ## 1.3.3 — 2026-11-24
