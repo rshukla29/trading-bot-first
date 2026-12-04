@@ -10,6 +10,8 @@ that needs people to do something (e.g. new settings in .env).
 
 ## Unreleased
 
+## 1.3.5 — 2026-12-04
+
 - **Fresh installs work again:** new installs were getting version 3.0 of the IBKR library (ib_async), which changes how prices are reported and made the setup check fail. Installs now use the 2.x version the bots are tested with.
 
 ## 1.3.4 — 2026-12-04
