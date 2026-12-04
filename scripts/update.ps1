@@ -39,7 +39,10 @@ function RestartServer {
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 2
     $ny = [TimeZoneInfo]::ConvertTime((Get-Date), [TimeZoneInfo]::FindSystemTimeZoneById("Eastern Standard Time"))
-    $inHours = $ny.DayOfWeek -notin "Saturday", "Sunday" -and $ny.TimeOfDay -ge [timespan]"08:00" -and $ny.TimeOfDay -lt [timespan]"18:00"
+    $start, $stop = [timespan]"08:00", [timespan]"18:00"
+    $hours = & $py -m tradingbot.schedule_times server 2>$null  # the Rules tab's server hours
+    if ($LASTEXITCODE -eq 0 -and "$hours" -match '^(\d\d:\d\d) (\d\d:\d\d)$') { $start, $stop = [timespan]$Matches[1], [timespan]$Matches[2] }
+    $inHours = $ny.DayOfWeek -notin "Saturday", "Sunday" -and $ny.TimeOfDay -ge $start -and $ny.TimeOfDay -lt $stop
     if ($inHours -and (Get-ScheduledTask -TaskName BotControlServer -ErrorAction SilentlyContinue)) {
         Start-ScheduledTask -TaskName BotControlServer
     } else {

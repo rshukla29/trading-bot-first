@@ -57,7 +57,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlsplit
 from zoneinfo import ZoneInfo
 
-from tradingbot import control, readiness, rules, updates
+from tradingbot import control, readiness, rules, schedule_times, updates
 from tradingbot.config import settings
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -102,9 +102,10 @@ def _powershell(cmd: str, timeout: float = 20.0) -> str:
 
 
 def schedule() -> list[dict]:
-    """scripts/schedule.json's tasks: [{"name", "ny": "HH:MM", "script"}]."""
+    """scripts/schedule.json's tasks with the Rules tab's times put in
+    (schedule_times.py): [{"name", "ny": "HH:MM", "script"}]."""
     try:
-        return json.loads(SCHEDULE.read_text(encoding="utf-8"))["tasks"]
+        return schedule_times.plan(json.loads(SCHEDULE.read_text(encoding="utf-8")))["tasks"]
     except (OSError, ValueError, KeyError):
         logger.exception("Couldn't read %s", SCHEDULE)
         return []
@@ -235,10 +236,38 @@ def dashboard_info() -> dict:
 def apply_rules(body: dict) -> tuple[dict, str]:
     """Save rules (Rules tab). A problem raises ValueError whose text is
     JSON {"problems": {strategy: {field: message}}} for the page to show."""
+    before, _ = schedule_times.effective()
     _, lines = rules.save(body, rules.account_value())
+    after, _ = schedule_times.effective()
     msg = (f"Saved {len(lines)} change{'s' if len(lines) != 1 else ''}. The bots use them from their next trade."
            if lines else "Nothing changed.")
+    if changed := schedule_times.changed_tasks(before, after):
+        try:
+            reregister(changed)
+            msg += " New times take effect from each job's next run."
+        except Exception as exc:
+            logger.exception("Couldn't re-register %s", changed)
+            msg += (f" The scheduled tasks couldn't be updated ({exc}), so the old times still apply: "
+                    "right-click scripts/register_tasks.ps1 and choose Run with PowerShell.")
+    if before["server_stop"] != after["server_stop"]:
+        msg += " The server uses the new stop time from its next start."
     return rules.payload(), msg
+
+
+REGISTER = Path(__file__).resolve().parents[2] / "scripts" / "register_tasks.ps1"
+
+
+def reregister(names: list[str]) -> None:
+    """Re-register these Task Scheduler tasks after a time changed on the
+    Rules tab (register_tasks.ps1 reads the new times). Raises on failure."""
+    out = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                          "-File", str(REGISTER), "-Only", ",".join(names)],
+                         capture_output=True, text=True, timeout=120)
+    if out.returncode != 0:
+        raise RuntimeError((out.stderr or out.stdout).strip()[-300:] or f"exit {out.returncode}")
+    for line in out.stdout.splitlines():
+        logger.info("  %s", line.strip())
+    _task_cache["at"] = 0.0
 
 
 def apply_readiness(body: dict) -> tuple[dict, str]:
@@ -513,12 +542,13 @@ def open_dashboard(port: int, server: ThreadingHTTPServer | None = None, wait: f
     webbrowser.open(url)
 
 
-SERVICE_START, SERVICE_END = time(8, 0), time(18, 0)  # the BotControlServer task's hours (New York)
 
 
 def in_service_hours(now: datetime) -> bool:
-    """Monday-Friday 8am-6pm New York: when the scheduled server is meant to run."""
-    return now.weekday() < 5 and SERVICE_START <= now.time() < SERVICE_END
+    """Monday-Friday between the server's start and stop times (Rules tab,
+    default 8am-6pm New York): when the scheduled server is meant to run."""
+    start, stop = schedule_times.server_window()
+    return now.weekday() < 5 and start <= now.time() < stop
 
 
 def stop_when_idle(server: ThreadingHTTPServer, minutes: float, poll: float = 30.0, now=lambda: datetime.now(ET)) -> None:
