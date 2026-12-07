@@ -118,21 +118,25 @@ def all_task_names() -> list[str]:
 
 def task_info(fresh: bool = False) -> dict[str, dict]:
     """Every known task: {name: {"state": Ready|Running|Disabled|Missing,
-    "next": "Mon 9:30am", "next_at": ISO local time or ""}}, cached for a few
-    seconds (each PowerShell call takes ~1s)."""
+    "next": "Mon 9:30am", "next_at": ISO local time or "", "battery_stops":
+    True if Windows won't start it, or stops it, on battery}}, cached for a
+    few seconds (each PowerShell call takes ~1s)."""
     names = all_task_names()
     with _task_lock:
         if not fresh and clock.monotonic() - _task_cache["at"] < TASK_CACHE_SECONDS:
             return _task_cache["data"]
         cmd = ("Get-ScheduledTask -TaskName " + ",".join(f"'{n}'" for n in names) + " -ErrorAction SilentlyContinue | "
                "ForEach-Object { $i = $_ | Get-ScheduledTaskInfo; [pscustomobject]@{n=$_.TaskName; s=[string]$_.State; "
-               "r=$(if ($i.NextRunTime) { $i.NextRunTime.ToString('s') } else { '' })} } | ConvertTo-Json -Compress")
-        data = {n: {"state": "Missing", "next": "", "next_at": ""} for n in names}
+               "r=$(if ($i.NextRunTime) { $i.NextRunTime.ToString('s') } else { '' }); "
+               "b=[bool]($_.Settings.StopIfGoingOnBatteries -or $_.Settings.DisallowStartIfOnBatteries)} } "
+               "| ConvertTo-Json -Compress")
+        data = {n: {"state": "Missing", "next": "", "next_at": "", "battery_stops": False} for n in names}
         try:
             raw = _powershell(cmd)
             rows = json.loads(raw) if raw else []
             for r in rows if isinstance(rows, list) else [rows]:
-                data[r["n"]] = {"state": r["s"], "next": _when(r["r"]) if r["r"] else "", "next_at": r["r"] or ""}
+                data[r["n"]] = {"state": r["s"], "next": _when(r["r"]) if r["r"] else "", "next_at": r["r"] or "",
+                                "battery_stops": bool(r.get("b"))}
         except Exception:
             logger.exception("Couldn't read the scheduled tasks")
         _task_cache.update(at=clock.monotonic(), data=data)

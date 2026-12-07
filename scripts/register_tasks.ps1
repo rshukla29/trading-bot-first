@@ -45,7 +45,10 @@ function WeeklyTrigger([datetime]$local) {
     $t
 }
 
-$botSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 72) -StartWhenAvailable
+# Battery: a laptop unplugged mid-session must not stop a running bot or skip
+# one (2026-12-07: Windows stopped 4 running bots when AC dropped at 1:47pm).
+$botSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 72) -StartWhenAvailable `
+    -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 # The control server stops itself at its stop time (Rules tab, latest 11:30pm);
 # restart it if it crashes, never run two.
 $serverSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit (New-TimeSpan -Hours 20) -StartWhenAvailable `

@@ -20,6 +20,9 @@ ICON = {"pass": "OK  ", "warn": "WARN", "fail": "FAIL", "skip": "SKIP"}
 
 
 def main() -> int:
+    # The fixes contain "→"; the scheduled run's console is cp1252, which
+    # can't print it (2026-12-07 crash). Never let printing fail the check.
+    sys.stdout.reconfigure(errors="replace")
     args = sys.argv[1:]
     wait = float(args[args.index("--wait") + 1]) if "--wait" in args[:-1] else 0.0
     data = readiness.run(notify="--notify" in args, wait_minutes=wait)

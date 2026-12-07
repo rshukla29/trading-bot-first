@@ -70,6 +70,11 @@ def check_tasks() -> dict:
     if off:
         return check("tasks", "pc", "Scheduled tasks", FAIL, "; ".join(off),
                      "Run scripts\\register_tasks.ps1 (right-click → Run with PowerShell)")
+    battery = [n for n in expected if tasks.get(n, {}).get("battery_stops")]
+    if battery:
+        return check("tasks", "pc", "Scheduled tasks", WARN,
+                     "Stopped or skipped if the PC is on battery: " + ", ".join(battery),
+                     "Run scripts\\register_tasks.ps1 (right-click → Run with PowerShell)")
     return check("tasks", "pc", "Scheduled tasks", PASS, f"All {len(expected)} present, enabled and on time")
 
 
@@ -272,14 +277,17 @@ def ibkr_checks(out: list[dict] | None = None, timeout: float = 10.0, wait_minut
 
         opt = None
         try:
-            chain = next(c for c in ib.reqSecDefOptParams("SPY", "", "STK", spy.conId) if c.exchange == "SMART")
+            # tradingClass "SPY": IBKR also lists a "2SPY" class with the same
+            # strikes, which makes an unqualified SPY option ambiguous (see live_chain.py).
+            chain = next(c for c in ib.reqSecDefOptParams("SPY", "", "STK", spy.conId)
+                         if c.exchange == "SMART" and c.tradingClass == "SPY")
             # IBKR can still list an expiry that has passed (e.g. last Friday's on a
             # Monday), which has no contract left: use the first one from today on.
             today = datetime.now(ET).strftime("%Y%m%d")
             exp = min(e for e in chain.expirations if e >= today)
             strikes = sorted(chain.strikes)
             low = [s for s in strikes if s <= strikes[len(strikes) // 2] * 0.8] or strikes
-            opt = Option("SPY", exp, low[-1], "P", "SMART")
+            opt = Option("SPY", exp, low[-1], "P", "SMART", currency="USD", tradingClass="SPY")
             ib.qualifyContracts(opt)
             codes, got, delayed = watch(opt)
             competing |= COMPETING in codes
