@@ -10,6 +10,8 @@ that needs people to do something (e.g. new settings in .env).
 
 ## Unreleased
 
+## 1.3.6 — 2026-12-07
+
 - **Ready for the new IBKR library:** the bots now work with version 3.0 of ib_async (needed for TWS 10.51 and later) as well as the current 2.x. Installs keep using 2.x for now.
 - **Laptops on battery:** the bots now keep running, and still start on schedule, when the PC is unplugged. Before, Windows stopped them. The readiness check warns if a task still has the old setting (fix: run scripts\register_tasks.ps1). The readiness check also no longer crashes while printing its fixes.
 - **Trend Join and 23-hour trading:** since stocks began trading overnight (from Dec 6), IBKR's pre-market prices include the overnight session. Trend Join now counts only 4:00-9:30am as pre-market, as before.
